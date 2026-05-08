@@ -45,19 +45,47 @@ class Clients {
     }
 
     #detectLunar(homedir) {
-        let logpath = config.get('lunarlog', -1);
-        if (logpath === -1) {
-            let log_18 = { path: `${homedir}/.lunarclient/offline/1.8/logs/latest.log`, modified: 0 };
-            let log_189 = { path: `${homedir}/.lunarclient/offline/1.8.9/logs/latest.log`, modified: 0 };
-            let log_multiver = { path: `${homedir}/.lunarclient/offline/multiver/logs/latest.log`, modified: 0 };
-            if (fs.existsSync(log_18.path)) log_18.modified = fs.statSync(log_18.path).mtime;
-            if (fs.existsSync(log_189.path)) log_189.modified = fs.statSync(log_189.path).mtime;
-            if (fs.existsSync(log_multiver.path)) log_multiver.modified = fs.statSync(log_multiver.path).mtime;
-            const modifiedLogs = [ log_18, log_189, log_multiver ];
-            modifiedLogs.sort((a, b) => { return b.modified - a.modified });
-            logpath = modifiedLogs[0].path;
+        let lunarLogPath = config.get("lunarlog", this.paths.vanilla);
+
+        if (lunarLogPath != this.paths.vanilla) return lunarLogPath;
+        
+        let mostRecentTime = 0;
+        let stack = [path.join(homedir, ".lunarclient")];
+
+        while (stack.length > 0) {
+            const currentDirectory = stack.pop();
+            let entries;
+
+            try {
+                entries = fs.readdirSync(currentDirectory, { withFileTypes: true });
+            } catch (err) {
+                continue;
+            }
+
+            for (const entry of entries) {
+                const entryPath = path.join(currentDirectory, entry.name);
+                
+                if (entry.isDirectory()) {
+                    stack.push(entryPath);
+                    continue;
+                } else if ((entry.isFile() && entry.name != "latest.log") || !entry.isFile()) continue;
+            
+                let modifiedTime = 0;
+
+                try {
+                    modifiedTime = fs.statSync(entryPath).mtimeMs;
+                } catch (err) {
+                    continue;
+                }
+
+                if (modifiedTime <= mostRecentTime) continue;
+
+                mostRecentTime = modifiedTime;
+                lunarLogPath = entryPath;
+            }
         }
-        return logpath;
+
+        return lunarLogPath;
     }
 
     autoDetect() {
